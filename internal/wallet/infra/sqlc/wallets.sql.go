@@ -18,7 +18,7 @@ FROM
     wallets
 WHERE
     id = $1
-    -- FOR UPDATE
+    FOR UPDATE
 `
 
 func (q *Queries) GetWallet(ctx context.Context, id uuid.UUID) (Wallet, error) {

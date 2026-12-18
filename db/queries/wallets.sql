@@ -5,7 +5,7 @@ FROM
     wallets
 WHERE
     id = $1
-    -- FOR UPDATE
+    FOR UPDATE
 ;
 
 -- name: UpsertWallet :exec
