@@ -1,0 +1,81 @@
+services:
+  api:
+    depends_on:
+      db:
+        condition: service_healthy
+    build:
+      context: .
+      dockerfile: ./build/package/Dockerfile
+      target: prod
+      args:
+        GO_VERSION: ${GO_VERSION:?}
+        HTTP_PORT: ${API_HTTP_PORT:?}
+    environment:
+      ENV: ${ENV}
+      HTTP_PORT: ${API_HTTP_PORT:?}
+      DB_DSN: postgres://${DB_USER:?}:${DB_PASS:?}@db:5432/${DB_NAME:?}
+    networks:
+      - mynet
+    restart: always
+    ports:
+      - ${API_HTTP_PORT:?}:${API_HTTP_PORT:?}
+    command: ["/app/api"]
+
+  db:
+    image: postgres:18.4
+    restart: always
+    volumes:
+      - postgres:/var/lib/postgresql
+    environment:
+      POSTGRES_USER: ${DB_USER:?}
+      POSTGRES_PASSWORD: ${DB_PASS:?}
+      POSTGRES_DB: ${DB_NAME:?}
+    ports:
+      - 127.0.0.1:5432:5432
+    networks:
+      - mynet
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      retries: 5
+      start_period: 30s
+      timeout: 10s
+
+  go:
+    profiles: ["tools"]
+    image: golang:${GO_VERSION:?}
+    working_dir: /app
+    volumes:
+      - .:/app
+      - go-mod-cache:/go/pkg/mod
+      - go-build-cache:/root/.cache/go-build
+    entrypoint: ["go"]
+
+  migrate:
+    profiles: ["tools"]
+    image: migrate/migrate:v4.20.1
+    volumes:
+      - ./deploy/migrate:/app
+      - ./db/migrations:/migrations
+    environment:
+      DB_HOST: db
+      DB_USER: ${DB_USER:?}
+      DB_PASS: ${DB_PASS:?}
+      DB_NAME: ${DB_NAME:?}
+      MIGRATIONS_PATH: /migrations
+    networks:
+      - mynet
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["sh", "/app/migrate.sh"]
+    command: ["up"]
+
+volumes:
+  postgres:
+  go-mod-cache:
+  go-build-cache:
+
+networks:
+  mynet:
+    driver: bridge
